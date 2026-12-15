@@ -12,6 +12,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.api import audit_api, auth, peers_api, routers_api, tools_api
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.services.locks import RouterLockTimeout
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
@@ -43,6 +44,10 @@ def create_app() -> FastAPI:
             response.headers["X-Frame-Options"] = "DENY"
             response.headers["Referrer-Policy"] = "no-referrer"
         return response
+
+    @app.exception_handler(RouterLockTimeout)
+    async def lock_timeout_handler(request, exc: RouterLockTimeout):
+        return JSONResponse({"detail": str(exc) or "Роутер занят другой операцией"}, status_code=503)
 
     app.include_router(auth.router)
     app.include_router(routers_api.router)
