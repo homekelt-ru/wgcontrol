@@ -97,10 +97,12 @@ export default function PeersView({
   }, [peers, search, statusFilter, sourceFilter, interfaceFilter]);
 
   const onlineCount = peers.filter((p) => p.online && p.status === "online").length;
-  const totalRx = peers.reduce((sum, p) => sum + p.rx_bps, 0);
-  const totalTx = peers.reduce((sum, p) => sum + p.tx_bps, 0);
-  const allRx = peers.reduce((sum, p) => sum + p.total_rx_bytes, 0);
-  const allTx = peers.reduce((sum, p) => sum + p.total_tx_bytes, 0);
+  // RouterOS rx/tx are router-side counters:
+  // router tx = sent to client (download ↓), router rx = received from client (upload ↑).
+  const totalDown = peers.reduce((sum, p) => sum + p.tx_bps, 0);
+  const totalUp = peers.reduce((sum, p) => sum + p.rx_bps, 0);
+  const allDown = peers.reduce((sum, p) => sum + p.total_tx_bytes, 0);
+  const allUp = peers.reduce((sum, p) => sum + p.total_rx_bytes, 0);
   const canCreate = Boolean(router.create_interface && router.pool_name && router.public_endpoint && router.enabled);
   const createHint = !router.enabled
     ? "Роутер отключён"
@@ -145,19 +147,19 @@ export default function PeersView({
         <div className="stat-tile">
           <div className="stat-label">Текущая скорость</div>
           <div className="stat-value small-value">
-            ↓ {formatBps(totalRx)} <span className="stat-dim">↑ {formatBps(totalTx)}</span>
+            ↓ {formatBps(totalDown)} <span className="stat-dim">↑ {formatBps(totalUp)}</span>
           </div>
-          <div className="muted small">суммарно по всем пирам</div>
+          <div className="muted small">суммарно по всем пирам (глазами клиента)</div>
         </div>
         <div className="stat-tile">
           <div className="stat-label">Скачано всего</div>
-          <div className="stat-value small-value">{formatBytes(allRx)}</div>
-          <div className="muted small">накопленный итог</div>
+          <div className="stat-value small-value">{formatBytes(allDown)}</div>
+          <div className="muted small">клиентами из туннеля</div>
         </div>
         <div className="stat-tile">
           <div className="stat-label">Отправлено всего</div>
-          <div className="stat-value small-value">{formatBytes(allTx)}</div>
-          <div className="muted small">накопленный итог</div>
+          <div className="stat-value small-value">{formatBytes(allUp)}</div>
+          <div className="muted small">клиентами в туннель</div>
         </div>
       </div>
 
@@ -297,12 +299,12 @@ export default function PeersView({
                     )}
                   </td>
                   <td className="num mono">
-                    <div className="rx">↓ {formatBps(peer.rx_bps)}</div>
-                    <div className="tx">↑ {formatBps(peer.tx_bps)}</div>
+                    <div className="rx">↓ {formatBps(peer.tx_bps)}</div>
+                    <div className="tx">↑ {formatBps(peer.rx_bps)}</div>
                   </td>
                   <td className="num mono">
-                    <div className="rx">{formatBytes(peer.total_rx_bytes)}</div>
-                    <div className="tx">{formatBytes(peer.total_tx_bytes)}</div>
+                    <div className="rx">{formatBytes(peer.total_tx_bytes)}</div>
+                    <div className="tx">{formatBytes(peer.total_rx_bytes)}</div>
                   </td>
                   <td>
                     <Sparkline points={sparklines[peer.id] || []} color={peer.online ? "#38bdf8" : "#64748b"} />

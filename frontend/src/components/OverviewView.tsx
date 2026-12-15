@@ -45,9 +45,10 @@ export default function OverviewView({
 
   const trafficSeries = useMemo(() => {
     const pts = data?.series ?? [];
+    // Client perspective: download ↓ = router tx, upload ↑ = router rx.
     return [
-      { label: "Отправлено (tx)", color: "#38bdf8", points: pts.map((p) => [p.t, p.tx_bps] as [number, number]) },
-      { label: "Скачано (rx)", color: "#a78bfa", points: pts.map((p) => [p.t, p.rx_bps] as [number, number]) },
+      { label: "Скачано (↓)", color: "#38bdf8", points: pts.map((p) => [p.t, p.tx_bps] as [number, number]) },
+      { label: "Отправлено (↑)", color: "#a78bfa", points: pts.map((p) => [p.t, p.rx_bps] as [number, number]) },
     ];
   }, [data]);
 
@@ -96,12 +97,12 @@ export default function OverviewView({
           </div>
         </div>
         <div className="stat-tile">
-          <div className="stat-label">Скачано всего</div>
-          <div className="stat-value small-value">{formatBytes(data?.total_rx_bytes)}</div>
+          <div className="stat-label">Скачано всего ↓</div>
+          <div className="stat-value small-value">{formatBytes(data?.total_tx_bytes)}</div>
         </div>
         <div className="stat-tile">
-          <div className="stat-label">Отправлено всего</div>
-          <div className="stat-value small-value">{formatBytes(data?.total_tx_bytes)}</div>
+          <div className="stat-label">Отправлено всего ↑</div>
+          <div className="stat-value small-value">{formatBytes(data?.total_rx_bytes)}</div>
         </div>
       </div>
 
@@ -145,8 +146,8 @@ export default function OverviewView({
                     {p.name || p.comment || p.owner || p.id.slice(0, 8)}
                   </td>
                   <td className="mono">{p.allowed_address || "—"}</td>
-                  <td className="num mono">↓ {formatBps(p.rx_bps)} · ↑ {formatBps(p.tx_bps)}</td>
-                  <td className="num mono">↓ {formatBytes(p.total_rx_bytes)} · ↑ {formatBytes(p.total_tx_bytes)}</td>
+                  <td className="num mono">↓ {formatBps(p.tx_bps)} · ↑ {formatBps(p.rx_bps)}</td>
+                  <td className="num mono">↓ {formatBytes(p.total_tx_bytes)} · ↑ {formatBytes(p.total_rx_bytes)}</td>
                 </tr>
               ))}
               {(data?.top_peers ?? []).length === 0 && (

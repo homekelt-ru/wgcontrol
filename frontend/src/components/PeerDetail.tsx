@@ -50,9 +50,10 @@ export default function PeerDetail({
 
   const trafficSeries = useMemo(() => {
     const pts = stats?.points ?? [];
+    // Client perspective: download ↓ = router tx, upload ↑ = router rx.
     return [
-      { label: "Отправлено (tx)", color: "#38bdf8", points: pts.map((p) => [p.t, p.tx_bps] as [number, number]) },
-      { label: "Скачано (rx)", color: "#a78bfa", points: pts.map((p) => [p.t, p.rx_bps] as [number, number]) },
+      { label: "Скачано (↓)", color: "#38bdf8", points: pts.map((p) => [p.t, p.tx_bps] as [number, number]) },
+      { label: "Отправлено (↑)", color: "#a78bfa", points: pts.map((p) => [p.t, p.rx_bps] as [number, number]) },
     ];
   }, [stats]);
 
@@ -170,14 +171,14 @@ export default function PeerDetail({
 
         <div className="stat-tiles">
           <div className="stat-tile">
-            <div className="stat-label">Скачано всего</div>
-            <div className="stat-value">{formatBytes(peer.total_rx_bytes)}</div>
-            <div className="muted small">сейчас {formatBps(peer.rx_bps)}</div>
-          </div>
-          <div className="stat-tile">
-            <div className="stat-label">Отправлено всего</div>
+            <div className="stat-label">Скачано всего ↓</div>
             <div className="stat-value">{formatBytes(peer.total_tx_bytes)}</div>
             <div className="muted small">сейчас {formatBps(peer.tx_bps)}</div>
+          </div>
+          <div className="stat-tile">
+            <div className="stat-label">Отправлено всего ↑</div>
+            <div className="stat-value">{formatBytes(peer.total_rx_bytes)}</div>
+            <div className="muted small">сейчас {formatBps(peer.rx_bps)}</div>
           </div>
           <div className="stat-tile">
             <div className="stat-label">Последний handshake</div>
