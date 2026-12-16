@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
 # WG Control — установка одним скриптом (Docker Compose).
-# Использование: sudo bash install.sh [--bind 127.0.0.1] [--port 8000] [--admin-user admin] [--admin-password ...] [--env-only]
+# Можно запускать из каталога проекта или из любого места:
+#   sudo bash install.sh
+#   curl -fsSL https://raw.githubusercontent.com/homekelt-ru/wgcontrol/main/install.sh | sudo bash
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+SCRIPT_PATH="${BASH_SOURCE[0]:-}"
+SCRIPT_DIR=""
+if [[ -n "$SCRIPT_PATH" && -f "$SCRIPT_PATH" ]]; then
+  SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
+fi
 
+REPO_URL="${WGCTL_REPO_URL:-https://github.com/homekelt-ru/wgcontrol.git}"
+REPO_TARBALL="${WGCTL_REPO_TARBALL:-https://github.com/homekelt-ru/wgcontrol/archive/refs/heads/main.tar.gz}"
+INSTALL_DIR="${WGCTL_DIR:-/opt/wgcontrol}"
 BIND="${APP_BIND:-127.0.0.1}"
 PORT="${APP_PORT:-8000}"
 ADMIN_USER="${ADMIN_USERNAME:-admin}"
@@ -17,7 +25,13 @@ usage() {
   cat <<'EOF'
 WG Control — установка одним скриптом (Docker Compose).
 
+Запуск из каталога проекта:
+  sudo ./install.sh
+Запуск из любого места (скрипт сам скачает проект в /opt/wgcontrol):
+  curl -fsSL https://raw.githubusercontent.com/homekelt-ru/wgcontrol/main/install.sh | sudo bash
+
 Опции:
+  --dir PATH            Каталог установки при автозагрузке (по умолчанию /opt/wgcontrol)
   --bind ADDR           Адрес публикации API (по умолчанию 127.0.0.1; 0.0.0.0 — только в доверенной сети/за proxy)
   --port PORT           Порт веб-интерфейса (по умолчанию 8000)
   --admin-user NAME     Логин администратора (по умолчанию admin)
@@ -26,12 +40,13 @@ WG Control — установка одним скриптом (Docker Compose).
   --skip-docker-install Не устанавливать Docker автоматически, если его нет
   -h, --help            Показать эту справку
 
-Скрипт идемпотентен: существующий .env не перезаписывается.
+Скрипт идемпотентен: существующий .env и каталог установки не перезаписываются.
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --dir) INSTALL_DIR="${2:?--dir требует значение}"; shift 2 ;;
     --bind) BIND="${2:?--bind требует значение}"; shift 2 ;;
     --port) PORT="${2:?--port требует значение}"; shift 2 ;;
     --admin-user) ADMIN_USER="${2:?--admin-user требует значение}"; shift 2 ;;
@@ -43,9 +58,52 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ ! -f docker-compose.yml || ! -f Dockerfile || ! -f .env.example ]]; then
-  echo "Ошибка: запустите скрипт из каталога проекта (нет docker-compose.yml/Dockerfile/.env.example)." >&2
-  exit 1
+have_project_files() {
+  [[ -f docker-compose.yml && -f Dockerfile && -f .env.example ]]
+}
+
+# --- Определяем каталог проекта; при запуске «из ниоткуда» скачиваем репозиторий ---
+if [[ -n "$SCRIPT_DIR" ]] && (cd "$SCRIPT_DIR" && have_project_files); then
+  cd "$SCRIPT_DIR"
+else
+  if (cd "$INSTALL_DIR" 2>/dev/null && have_project_files); then
+    echo "==> Используется существующий каталог установки: $INSTALL_DIR"
+    cd "$INSTALL_DIR"
+  else
+    echo "==> Файлы проекта рядом со скриптом не найдены — разворачиваю репозиторий в $INSTALL_DIR..."
+    case "$INSTALL_DIR" in
+      /opt/*|/usr/*|/srv/*)
+        if ! mkdir -p "$INSTALL_DIR" 2>/dev/null; then
+          echo "Ошибка: нет прав создать $INSTALL_DIR. Запустите скрипт через sudo (curl ... | sudo bash)." >&2
+          exit 1
+        fi
+        ;;
+      *)
+        mkdir -p "$INSTALL_DIR" || { echo "Ошибка: не удалось создать $INSTALL_DIR" >&2; exit 1; }
+        ;;
+    esac
+    if [[ -n "$(ls -A "$INSTALL_DIR" 2>/dev/null || true)" ]]; then
+      echo "Ошибка: каталог $INSTALL_DIR уже существует и не пуст, но не содержит проекта WG Control." >&2
+      echo "Укажите другой каталог: --dir /opt/wgcontrol-new" >&2
+      exit 1
+    fi
+    if command -v git >/dev/null 2>&1; then
+      git clone --depth 1 "$REPO_URL" "$INSTALL_DIR"
+    elif command -v curl >/dev/null 2>&1; then
+      curl -fsSL "$REPO_TARBALL" | tar xz -C "$INSTALL_DIR" --strip-components=1
+    elif command -v wget >/dev/null 2>&1; then
+      wget -qO- "$REPO_TARBALL" | tar xz -C "$INSTALL_DIR" --strip-components=1
+    else
+      echo "Ошибка: нужен git, curl или wget, чтобы скачать проект с GitHub." >&2
+      exit 1
+    fi
+    cd "$INSTALL_DIR"
+    if ! have_project_files; then
+      echo "Ошибка: не удалось развернуть проект в $INSTALL_DIR (проверьте доступ к GitHub)." >&2
+      exit 1
+    fi
+    echo "==> Проект развёрнут в $INSTALL_DIR"
+  fi
 fi
 
 rand_hex() {
@@ -98,7 +156,7 @@ EOF
 fi
 
 if [[ "$ENV_ONLY" -eq 1 ]]; then
-  echo "Готово: .env подготовлен. Запуск: docker compose up -d --build"
+  echo "Готово: .env подготовлен в $(pwd). Запуск: docker compose up -d --build"
   exit 0
 fi
 
@@ -170,6 +228,7 @@ fi
 echo
 echo "============================================================"
 echo " WG Control установлен и запущен"
+echo " Каталог: $(pwd)"
 echo "============================================================"
 if [[ "$GENERATED_ENV" -eq 1 ]]; then
   echo " Логин:  ${ADMIN_USER}"
@@ -188,7 +247,7 @@ else
   echo " Для HTTPS: reverse proxy + SESSION_COOKIE_SECURE=true в .env."
 fi
 echo
-echo " Полезные команды:"
+echo " Полезные команды (выполнять в каталоге $(pwd)):"
 echo "   ${COMPOSE[*]} ps"
 echo "   ${COMPOSE[*]} logs -f api worker"
 echo "   ${COMPOSE[*]} up -d --build   # обновление"

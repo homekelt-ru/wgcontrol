@@ -20,18 +20,26 @@
 
 ## Установка одним скриптом
 
+Из каталога проекта:
+
 ```bash
-chmod +x install.sh
 sudo ./install.sh
 ```
 
+Или из любого места одной командой (скрипт сам скачает проект в `/opt/wgcontrol`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/homekelt-ru/wgcontrol/main/install.sh | sudo bash
+```
+
 Скрипт `install.sh`:
+- если рядом нет файлов проекта — клонирует `https://github.com/homekelt-ru/wgcontrol.git` в `/opt/wgcontrol` (или каталог из `--dir`); существующий каталог с проектом используется повторно;
 - при отсутствии Docker на Linux устанавливает Docker Engine (get.docker.com);
 - создаёт `.env` со случайными `APP_SECRET_KEY`, `POSTGRES_PASSWORD` и `ADMIN_PASSWORD` (права `600`; существующий `.env` не перезаписывается);
 - собирает образ и поднимает `db`, `migrate`, `api`, `worker`;
 - ждёт готовности `/api/health` и печатает логин/пароль и адрес.
 
-Опции: `--bind 0.0.0.0`, `--port 8000`, `--admin-user admin`, `--admin-password '...'`, `--env-only` (только подготовить `.env`), `--skip-docker-install`, `--help`.
+Опции: `--dir /opt/wgcontrol`, `--bind 0.0.0.0`, `--port 8000`, `--admin-user admin`, `--admin-password '...'`, `--env-only` (только подготовить `.env`), `--skip-docker-install`, `--help`.
 
 ## Быстрый старт (Docker Compose вручную)
 
