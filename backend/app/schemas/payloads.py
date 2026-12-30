@@ -63,12 +63,16 @@ def _validate_dns(value: list[str] | None) -> list[str] | None:
     return out
 
 
+MAX_ALLOWED_IPS = 8192
+
+
 def _validate_allowed_ips(value: list[str] | None) -> list[str] | None:
     if value is None:
         return None
-    if len(value) > 32:
-        raise ValueError("AllowedIPs: не более 32 подсетей")
+    if len(value) > MAX_ALLOWED_IPS:
+        raise ValueError(f"AllowedIPs: не более {MAX_ALLOWED_IPS} подсетей")
     out: list[str] = []
+    seen: set[str] = set()
     for item in value:
         text = str(item).strip()
         if not text:
@@ -78,7 +82,8 @@ def _validate_allowed_ips(value: list[str] | None) -> list[str] | None:
         except ValueError as exc:
             raise ValueError(f"AllowedIPs: некорректная подсеть '{text}'") from exc
         normalized = str(net)
-        if normalized not in out:
+        if normalized not in seen:
+            seen.add(normalized)
             out.append(normalized)
     return out
 

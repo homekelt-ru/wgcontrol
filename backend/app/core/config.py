@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     router_api_timeout_s: float = 10.0
     login_max_attempts: int = 10
     login_window_s: int = 300
+    iplist_base_url: str = "https://iplist.opencck.org/"
+    iplist_cache_ttl_s: int = 86400
+    iplist_timeout_s: float = 15.0
 
     @model_validator(mode="after")
     def _validate_secrets(self) -> "Settings":

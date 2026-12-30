@@ -356,6 +356,70 @@ input::placeholder {
   padding-bottom: 9px;
 }
 
+.preset-box {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 12px;
+  background: rgba(10, 17, 29, 0.55);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+}
+
+.preset-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.preset-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #0c1422;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.preset-item:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.preset-item.checked {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.preset-item.preset-all {
+  font-weight: 600;
+}
+
+.preset-item input {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  accent-color: var(--accent-strong);
+}
+
+.allowed-ips-text {
+  resize: vertical;
+  min-height: 78px;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.qr-unavailable {
+  padding: 22px 10px;
+  color: #475569;
+}
+
 /* ---------- layout ---------- */
 .app {
   min-height: 100vh;
@@ -1607,6 +1671,15 @@ html[data-theme="light"] .config-text pre {
 
 html[data-theme="light"] .qr-wrap {
   border: 1px solid #e2e8f0;
+}
+
+html[data-theme="light"] .preset-box {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+html[data-theme="light"] .preset-item {
+  background: #ffffff;
 }
 
 html[data-theme="light"] .segmented {

@@ -8,6 +8,7 @@
 - **Импорт существующих пиров** с выбранных интерфейсов (`import_interfaces`) как `imported`; адреса резервируются, чтобы новые пиры не получили занятый IP. Есть постоянная синхронизация (reconcile) и обработка дрейфа.
 - **Онлайн-статус**: по `last-handshake` (порог настраивается, по умолчанию 180 с) или по приросту счётчиков `rx`/`tx`; в таблице статус, последний handshake, текущая скорость, накопленные «скачано/отправлено», спарклайн за час.
 - **Создание пиров** только на `create_interface`: имя пира (`name`) и комментарий задаются вручную; если поле пустое, имя генерируется как `peer1`, `peer2`, … (свободное на роутере), а комментарий — `auto:<имя>`. Генерация X25519 (+ PSK), адрес из IP pool RouterOS через собственную аллокацию в БД, идемпотентная метка `wgctl:<id>` в `comment`, конфиг + QR показываются один раз, приватный ключ после выдачи не хранится.
+- **Пресеты AllowedIPs при создании пира**: галочками выбираются готовые наборы IPv4-сетей (AI, YouTube, мессенджеры, соцсети, видео, музыка, игры, Discord, аниме, торренты и др.) или «Весь трафик» (`0.0.0.0/0, ::/0`). CIDR-списки загружаются с [iplist.opencck.org](https://iplist.opencck.org/), кэшируются на сервере (TTL 24 ч; при недоступности источника используется устаревший кэш с предупреждением и коротким backoff), объединяются с ручным вводом, а ручные сети не удаляются при снятии галочки. Для больших списков QR не формируется — конфиг доступен для копирования и скачивания в `.conf`.
 - **Отзыв, отключение, включение, ротация ключей**; операции при недоступном роутере ставятся в очередь и применяются при следующей синхронизации.
 - **Статистика**: сырые точки и минутные свёртки хранятся 24 часа, итоги «скачано/отправлено» копятся бессрочно; графики 1 ч / 6 ч / 24 ч, обзор роутера, очистка статистики пира/роутера/всех.
 - **Журнал действий** (аудит) и простая авторизация администратора.
@@ -136,7 +137,7 @@ npm install
 npm run dev                          # http://localhost:5173, проксирует /api на :8000
 ```
 
-Переменные окружения backend: `DATABASE_URL` (по умолчанию `sqlite:///./dev.db`), `APP_SECRET_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`. Для локального запуска можно скопировать `backend/.env.example` в `backend/.env`.
+Переменные окружения backend: `DATABASE_URL` (по умолчанию `sqlite:///./dev.db`), `APP_SECRET_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`. Для локального запуска можно скопировать `backend/.env.example` в `backend/.env`. Источник CIDR-пресетов AllowedIPs настраивается через `IPLIST_BASE_URL` (по умолчанию `https://iplist.opencck.org/`), `IPLIST_CACHE_TTL_S` (по умолчанию 86400) и `IPLIST_TIMEOUT_S` (по умолчанию 15).
 
 ## Тесты
 
@@ -182,6 +183,7 @@ frontend/
 - `GET/POST /api/routers`, `GET/PUT/DELETE /api/routers/{id}`, `POST /api/routers/test`, `POST /api/routers/{id}/test`, `GET /api/routers/{id}/interfaces|pools`, `POST /api/routers/{id}/sync`
 - `GET/POST /api/routers/{id}/peers`, `GET /api/routers/{id}/peers/sparklines`, `GET /api/routers/{id}/stats/overview`, `POST /api/routers/{id}/stats/clear`
 - `GET /api/peers/{id}`, `POST /api/peers/{id}/disable|enable|revoke|rotate`, `DELETE /api/peers/{id}`, `GET /api/peers/{id}/stats`, `POST /api/peers/{id}/stats/clear`
+- `GET /api/allowed-ips/presets`, `GET /api/allowed-ips/presets/{id}` — каталог и CIDR-состав пресетов AllowedIPs
 - `POST /api/stats/clear`
 - `GET /api/audit`
 

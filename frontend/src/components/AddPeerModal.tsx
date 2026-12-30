@@ -1,7 +1,26 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { parseListInput } from "../format";
-import { PeerCreateResult, RouterInfo } from "../types";
+import { AllowedIpsPreset, AllowedIpsPresetData, PeerCreateResult, RouterInfo } from "../types";
+
+const ALL_TRAFFIC_CIDRS = ["0.0.0.0/0", "::/0"];
+
+function dedupeList(values: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of values) {
+    const item = value.trim();
+    if (item && !seen.has(item)) {
+      seen.add(item);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+function hasDefaultRoute(values: string[]): boolean {
+  return values.some((cidr) => ALL_TRAFFIC_CIDRS.includes(cidr));
+}
 
 export default function AddPeerModal({
   router,
@@ -22,8 +41,148 @@ export default function AddPeerModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [presets, setPresets] = useState<AllowedIpsPreset[]>([]);
+  const [presetsError, setPresetsError] = useState<string | null>(null);
+  const [presetError, setPresetError] = useState<string | null>(null);
+  const [selectedPresets, setSelectedPresets] = useState<string[]>([]);
+  const [allTraffic, setAllTraffic] = useState(() => hasDefaultRoute(parseListInput(router.peer_allowed_ips.join(", "))));
+  const [manualIps, setManualIps] = useState<string[]>(() =>
+    dedupeList(parseListInput(router.peer_allowed_ips.join(", "))),
+  );
+  const [presetCidrs, setPresetCidrs] = useState<Record<string, string[]>>({});
+  const [stalePresets, setStalePresets] = useState<string[]>([]);
+  const [loadingPresets, setLoadingPresets] = useState<string[]>([]);
+  const lastSelective = useRef<{ ips: string; selected: string[] } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<{ presets: AllowedIpsPreset[] }>("/api/allowed-ips/presets")
+      .then((data) => {
+        if (!cancelled) setPresets(data.presets);
+      })
+      .catch((err) => {
+        if (!cancelled) setPresetsError(err instanceof Error ? err.message : "Ошибка загрузки пресетов");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const allowedCount = useMemo(() => parseListInput(allowedIps).length, [allowedIps]);
+
+  async function ensurePresetCidrs(presetId: string): Promise<string[]> {
+    if (presetId === "all") return ALL_TRAFFIC_CIDRS;
+    const cached = presetCidrs[presetId];
+    if (cached) return cached;
+    setLoadingPresets((prev) => (prev.includes(presetId) ? prev : [...prev, presetId]));
+    try {
+      const data = await api.get<AllowedIpsPresetData>(`/api/allowed-ips/presets/${presetId}`);
+      setPresetCidrs((prev) => ({ ...prev, [presetId]: data.cidrs }));
+      setStalePresets((prev) =>
+        data.stale ? (prev.includes(presetId) ? prev : [...prev, presetId]) : prev.filter((id) => id !== presetId),
+      );
+      return data.cidrs;
+    } finally {
+      setLoadingPresets((prev) => prev.filter((id) => id !== presetId));
+    }
+  }
+
+  function handleAllowedIpsChange(nextValue: string) {
+    const prevList = parseListInput(allowedIps);
+    const nextList = parseListInput(nextValue);
+    const hasDefault = hasDefaultRoute(nextList);
+    setAllowedIps(nextValue);
+    setAllTraffic(hasDefault);
+    if (hasDefault) {
+      setSelectedPresets([]);
+      setManualIps(dedupeList(nextList));
+      return;
+    }
+    const prevSet = new Set(prevList);
+    const nextSet = new Set(nextList);
+    setManualIps((prev) => {
+      const updated = new Set(prev.filter((item) => !prevSet.has(item) || nextSet.has(item)));
+      for (const item of nextList) {
+        if (!prevSet.has(item)) updated.add(item);
+      }
+      return Array.from(updated);
+    });
+    setSelectedPresets((prev) =>
+      prev.filter((id) => {
+        const cidrs = presetCidrs[id];
+        return !cidrs || cidrs.every((cidr) => nextSet.has(cidr));
+      }),
+    );
+  }
+
+  function toggleAllTraffic(checked: boolean) {
+    setPresetError(null);
+    if (checked) {
+      const current = parseListInput(allowedIps);
+      if (!hasDefaultRoute(current)) {
+        lastSelective.current = { ips: allowedIps, selected: [...selectedPresets] };
+      }
+      setAllTraffic(true);
+      setSelectedPresets([]);
+      setAllowedIps(ALL_TRAFFIC_CIDRS.join(", "));
+      return;
+    }
+    setAllTraffic(false);
+    const restore = lastSelective.current;
+    if (restore) {
+      setAllowedIps(restore.ips);
+      setSelectedPresets(restore.selected);
+      lastSelective.current = null;
+    } else {
+      const remaining = parseListInput(allowedIps).filter((cidr) => !ALL_TRAFFIC_CIDRS.includes(cidr));
+      setAllowedIps(dedupeList(remaining).join(", "));
+      setManualIps((prev) => prev.filter((cidr) => !ALL_TRAFFIC_CIDRS.includes(cidr)));
+    }
+  }
+
+  async function togglePreset(presetId: string, checked: boolean) {
+    setPresetError(null);
+    if (presetId === "all") {
+      toggleAllTraffic(checked);
+      return;
+    }
+    if (!checked) {
+      const cidrs = presetCidrs[presetId] ?? [];
+      const nextSelected = selectedPresets.filter((id) => id !== presetId);
+      const keep = new Set<string>(manualIps);
+      for (const other of nextSelected) {
+        for (const cidr of presetCidrs[other] ?? []) keep.add(cidr);
+      }
+      const toRemove = new Set(cidrs.filter((cidr) => !keep.has(cidr)));
+      const nextList = parseListInput(allowedIps).filter((cidr) => !toRemove.has(cidr));
+      setSelectedPresets(nextSelected);
+      setAllowedIps(dedupeList(nextList).join(", "));
+      return;
+    }
+    let cidrs: string[];
+    try {
+      cidrs = await ensurePresetCidrs(presetId);
+    } catch (err) {
+      setPresetError(err instanceof Error ? err.message : "Не удалось загрузить список сетей");
+      return;
+    }
+    setAllowedIps((prev) => {
+      const base = parseListInput(prev).filter((cidr) => !ALL_TRAFFIC_CIDRS.includes(cidr));
+      return dedupeList([...base, ...cidrs]).join(", ");
+    });
+    setManualIps((prev) => prev.filter((cidr) => !ALL_TRAFFIC_CIDRS.includes(cidr)));
+    setAllTraffic(false);
+    setSelectedPresets((prev) => (prev.includes(presetId) ? prev : [...prev, presetId]));
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (loadingPresets.length > 0) return;
+    if (parseListInput(allowedIps).length === 0) {
+      setError("Укажите AllowedIPs: выберите пресет или введите сети вручную");
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -78,10 +237,55 @@ export default function AddPeerModal({
           <span>DNS</span>
           <input value={dns} onChange={(e) => setDns(e.target.value)} placeholder="10.20.0.1, 1.1.1.1" />
         </label>
-        <label className="field">
-          <span>AllowedIPs</span>
-          <input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} placeholder="0.0.0.0/0, ::/0" />
-        </label>
+        <div className="field">
+          <span>AllowedIPs — какие сети пустить через VPN</span>
+          <div className="preset-box">
+            {presets.length > 0 && (
+              <div className="preset-grid">
+                {presets.map((preset) => {
+                  const checked = preset.all_traffic ? allTraffic : selectedPresets.includes(preset.id);
+                  const loading = loadingPresets.includes(preset.id);
+                  return (
+                    <label
+                      key={preset.id}
+                      className={`preset-item${preset.all_traffic ? " preset-all" : ""}${checked ? " checked" : ""}`}
+                      title={preset.description}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={loadingPresets.length > 0}
+                        onChange={(e) => void togglePreset(preset.id, e.target.checked)}
+                      />
+                      <span>{preset.title}</span>
+                      {loading && <span className="muted small">…</span>}
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+            {presets.length === 0 && !presetsError && <div className="muted small">Загрузка пресетов…</div>}
+            {presetsError && <div className="alert error">Не удалось загрузить пресеты: {presetsError}</div>}
+            {presetError && <div className="alert error">{presetError}</div>}
+            {selectedPresets.some((id) => stalePresets.includes(id)) && (
+              <div className="alert warning">
+                Источник iplist.opencck.org временно недоступен — для отмеченных пресетов использованы данные из кэша.
+              </div>
+            )}
+            <div className="muted small">
+              Тематические пресеты подставляют IPv4 CIDR-сети в AllowedIPs. Списки берутся с iplist.opencck.org и
+              кэшируются на сервере.
+            </div>
+          </div>
+          <textarea
+            className="mono allowed-ips-text"
+            value={allowedIps}
+            onChange={(e) => handleAllowedIpsChange(e.target.value)}
+            placeholder="0.0.0.0/0, ::/0"
+            rows={3}
+          />
+          <div className="muted small">Сетей в AllowedIPs: {allowedCount}</div>
+        </div>
         <div className="form-grid two">
           <label className="field">
             <span>PersistentKeepalive, сек</span>
@@ -97,7 +301,7 @@ export default function AddPeerModal({
           <button type="button" className="btn" onClick={onClose}>
             Отмена
           </button>
-          <button className="btn primary" disabled={submitting}>
+          <button className="btn primary" disabled={submitting || loadingPresets.length > 0}>
             {submitting ? "Создание…" : "Создать пир и получить конфиг"}
           </button>
         </div>

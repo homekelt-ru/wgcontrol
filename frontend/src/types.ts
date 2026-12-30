@@ -65,6 +65,24 @@ export interface PeerCreateResult {
   qr: string;
 }
 
+export interface AllowedIpsPreset {
+  id: string;
+  title: string;
+  description: string;
+  group: string | null;
+  all_traffic: boolean;
+}
+
+export interface AllowedIpsPresetData {
+  id: string;
+  title: string;
+  description: string;
+  all_traffic: boolean;
+  cidrs: string[];
+  stale: boolean;
+  source: string;
+}
+
 export interface WgInterface {
   id?: string;
   name: string;

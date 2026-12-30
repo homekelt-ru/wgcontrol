@@ -9,7 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.api import audit_api, auth, peers_api, routers_api, tools_api
+from app.api import audit_api, auth, peers_api, presets_api, routers_api, tools_api
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.services.locks import RouterLockTimeout
@@ -52,6 +52,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(routers_api.router)
     app.include_router(peers_api.router)
+    app.include_router(presets_api.router)
     app.include_router(audit_api.router)
     app.include_router(tools_api.router)
 

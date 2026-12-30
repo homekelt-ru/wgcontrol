@@ -58,8 +58,16 @@ export default function ConfigModal({
             </div>
           </div>
           <div className="qr-wrap">
-            <img src={result.qr} alt="QR-код конфигурации" />
-            <div className="muted small">Отсканируйте в приложении WireGuard</div>
+            {result.qr ? (
+              <>
+                <img src={result.qr} alt="QR-код конфигурации" />
+                <div className="muted small">Отсканируйте в приложении WireGuard</div>
+              </>
+            ) : (
+              <div className="muted small qr-unavailable">
+                Список AllowedIPs слишком большой для QR-кода — скопируйте конфиг или скачайте файл .conf
+              </div>
+            )}
             <div className="qr-meta">
               <span>Адрес: {result.peer.allowed_address || "—"}</span>
               <span>Пир: {result.peer.name || result.peer.comment || result.peer.owner || result.peer.id.slice(0, 8)}</span>
